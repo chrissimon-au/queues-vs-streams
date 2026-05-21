@@ -1,13 +1,13 @@
 using System.Collections;
 using System.Dynamic;
 
-namespace ChrisSimonAu.QueuesVsStreams;
+namespace ChrisSimonAu.QueuesVsStreams.Brokers;
 
-public class Brokers : TheoryData<IBroker>
+public class BrokerList : TheoryData<IBroker>
 {
     private void AddBroker<T>() where T : IBroker, new() => Add(new(new T()));
 
-    public Brokers()
+    public BrokerList()
     {
         AddBroker<KafkaBroker>();
         AddBroker<RabbitMqBroker>();

@@ -1,12 +1,12 @@
 using Xunit.Sdk;
-using ChrisSimonAu.QueuesVsStreams;
+using ChrisSimonAu.QueuesVsStreams.Brokers;
 
 [assembly: RegisterXunitSerializer(
     typeof(BrokerSerializer),
     typeof(IBroker), typeof(KafkaBroker), typeof(RabbitMqBroker)
 )]
 
-namespace ChrisSimonAu.QueuesVsStreams;
+namespace ChrisSimonAu.QueuesVsStreams.Brokers;
 
 public class BrokerSerializer : IXunitSerializer
 {

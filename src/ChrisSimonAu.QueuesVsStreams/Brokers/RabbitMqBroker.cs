@@ -1,4 +1,4 @@
-namespace ChrisSimonAu.QueuesVsStreams;
+namespace ChrisSimonAu.QueuesVsStreams.Brokers;
 
 using RabbitMQ.AMQP.Client;
 using RabbitMQ.AMQP.Client.Impl;

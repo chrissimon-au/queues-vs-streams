@@ -1,4 +1,4 @@
-namespace ChrisSimonAu.QueuesVsStreams;
+namespace ChrisSimonAu.QueuesVsStreams.Brokers;
 
 public interface IBroker
 {
