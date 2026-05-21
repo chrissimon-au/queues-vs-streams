@@ -4,6 +4,7 @@
   # https://devenv.sh/packages/
   packages = [
     pkgs.git
+    pkgs.kcat
   ];
 
   # https://devenv.sh/languages/
@@ -14,6 +15,15 @@
   services.kafka.enable = true;
   services.rabbitmq.enable = true;
   services.rabbitmq.managementPlugin.enable = true;
+
+  scripts.data-reset.exec = ''
+    echo "Deleting RabbitMq Queues..."
+    rabbitmqctl list_queues -s | awk '{ print $1 }' | xargs -L1 rabbitmqctl delete_queue
+    echo "RabbitMq Queues Deleted."
+    echo "Deleting Kafka Topics..."
+    kafka-topics.sh --bootstrap-server localhost:$KAFKA_PORT --list | grep -v "^__" | xargs -L1 kafka-topics.sh --bootstrap-server localhost:$KAFKA_PORT --delete --topic
+    echo "Kafka Topics Deleted"
+  '';
 
   processes = {
     code = {

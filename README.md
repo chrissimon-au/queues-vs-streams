@@ -19,7 +19,7 @@ Pure Exchanges
 
 Queue PubSub Brokers:
 * Local
-  * RabbitMq
+  * RabbitMq (http://localhost:15672/)
   * Kafka Queues (ish)
     * https://www.linkedin.com/pulse/queues-kafka-my-opinion-david-ware-xcvme/
     * https://www.linkedin.com/posts/clemensv_why-googles-agent2agent-protocol-needs-apache-activity-7351492297424834561-iN3L/

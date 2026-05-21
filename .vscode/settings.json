@@ -2,7 +2,9 @@
     "cSpell.words": [
         "AMQP",
         "devenv",
+        "kcat",
         "pkgs",
+        "rabbitmqctl",
         "xunit"
     ]
 }

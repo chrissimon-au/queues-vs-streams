@@ -26,18 +26,18 @@ public class RabbitMqBroker : IBroker
         return await environment.CreateConnectionAsync();
     }
 
-    private async static Task EnsureQueueExists(IConnection connection, string queueName)
+    private async static Task<string> EnsureQueueExists(IConnection connection, string queueName)
     {
-
         IManagement management = connection.Management();
-        IQueueSpecification queueSpec = management.Queue(queueName).Type(QueueType.QUORUM);
+        IQueueSpecification queueSpec = management.Queue(BrokerName.Normalize(queueName)).Type(QueueType.QUORUM);
         await queueSpec.DeclareAsync();
+        return queueSpec.QueueName;
     }
 
-    public async Task SendMessage(string queueName, string body)
+    public async Task SendMessage(string to, string body)
     {
         var connection = await Connect();
-        await EnsureQueueExists(connection, queueName);
+        var queueName = await EnsureQueueExists(connection, to);
 
         IPublisher publisher = await connection.PublisherBuilder().Queue(queueName).BuildAsync();
         try
@@ -58,24 +58,38 @@ public class RabbitMqBroker : IBroker
         }
     }
 
-    public async Task<string> WaitForMessage(string queueName)
+    public async Task<string?> WaitForMessage(string to, int timeoutMs)
     {
         var connection = await Connect();
-        await EnsureQueueExists(connection, queueName);
+        var queueName = await EnsureQueueExists(connection, to);
 
         var received = new TaskCompletionSource<string>();
-        IConsumer consumer = await connection.ConsumerBuilder()
-                   .Queue(queueName)
-                   .MessageHandler((ctx, message) =>
-                   {
-                       var msg = Encoding.UTF8.GetString(message.Body()!);
-                       ctx.Accept();
-                       received.TrySetResult(msg);
-                       return Task.CompletedTask;
-                   })
-                   .BuildAndStartAsync();
 
-        return await received.Task;
+        _ = Task.Delay(timeoutMs).ContinueWith(_ => received.TrySetCanceled());
+
+        IConsumer consumer = await connection.ConsumerBuilder()
+                .Queue(queueName)
+                .MessageHandler((ctx, message) =>
+                {
+                    var msg = Encoding.UTF8.GetString(message.Body()!);
+                    ctx.Accept();
+                    received.TrySetResult(msg);
+                    return Task.CompletedTask;
+                })
+                .BuildAndStartAsync();
+
+        try
+        {
+            return await received.Task;
+        }
+        catch (TaskCanceledException)
+        {
+            return null;
+        }
+        finally
+        {
+            await consumer.CloseAsync();
+        }
     }
 
     public const string Name = "RabbitMq";

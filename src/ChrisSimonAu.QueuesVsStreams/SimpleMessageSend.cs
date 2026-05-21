@@ -8,9 +8,9 @@ public class SimpleMessageSend
     [ClassData(typeof(BrokerList))]
     public async Task SendAndReceiveMessage(IBroker broker)
     {
-        var to = "simple-message-send";
+        var to = $"simple-message-send";
 
-        var msgToSend = "Hello, World";
+        var msgToSend = Guid.NewGuid().ToString();
 
         await broker.SendMessage(to, msgToSend);
 
