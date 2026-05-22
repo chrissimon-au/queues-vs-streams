@@ -1,5 +1,10 @@
 namespace ChrisSimonAu.QueuesVsStreams.Brokers;
 
+public interface IMessageHandler
+{
+    public Task Stop();
+}
+
 public interface IBroker
 {
     public Task SendMessageAsync(string to, string msg);
@@ -8,7 +13,9 @@ public interface IBroker
 
     public Task CreateAsync(string to, int partitionCount);
 
-    public bool SupportsScaleOut { get; }
+    public Task<IMessageHandler> StartHandlingMessagesAsync(string channel, Action<string> handler);
+
+    public bool SupportsCompetingConsumer { get; }
 }
 
 public static class BrokerName

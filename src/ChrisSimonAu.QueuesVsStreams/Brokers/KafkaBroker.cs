@@ -3,6 +3,7 @@ namespace ChrisSimonAu.QueuesVsStreams.Brokers;
 using System.Runtime.CompilerServices;
 using Confluent.Kafka;
 using Confluent.Kafka.Admin;
+using Microsoft.Testing.Platform.Extensions.TestFramework;
 
 public class KafkaBroker : IBroker
 {
@@ -18,8 +19,8 @@ public class KafkaBroker : IBroker
             BootstrapServers = KAFKA_BOOTSTRAP_SERVERS,
             BrokerAddressFamily = BrokerAddressFamily.V4,
         };
-        using var producer = new ProducerBuilder<Null, string>(config).Build();
-        await producer.ProduceAsync(BrokerName.Normalize(topic), new Message<Null, string> { Value = msg });
+        using var producer = new ProducerBuilder<string, string>(config).Build();
+        await producer.ProduceAsync(BrokerName.Normalize(topic), new Message<string, string> { Key = msg[..1], Value = msg });
         Log($"Sent {msg}");
     }
 
@@ -28,12 +29,12 @@ public class KafkaBroker : IBroker
         return Task.Run(() => WaitForMessage(topic, timeoutMs));
     }
 
-    private void AssignNextPartition(int id, IConsumer<string, string> consumer, string topic)
+    private int AssignNextPartition(IConsumer<string, string> consumer, string topic)
     {
         TopicPartitionOffset topicPartitionOffset;
         using (_nextPartitionLock.EnterScope())
         {
-            Log($"[{id}] Assigning to partition {_nextPartition} of {_partitionCount}");
+            Log($"[{_nextPartition}] Assigning to partition {_nextPartition} of {_partitionCount}");
             var tp = new TopicPartition(BrokerName.Normalize(topic), new Partition(_nextPartition));
             topicPartitionOffset = new TopicPartitionOffset(
                 tp,
@@ -43,11 +44,11 @@ public class KafkaBroker : IBroker
         }
 
         consumer.Assign([topicPartitionOffset]);
+        return topicPartitionOffset.Partition.Value;
     }
 
     private async Task<string?> WaitForMessage(string topic, int timeoutMs)
     {
-        int id = Convert.ToInt32(Random.Shared.NextInt64(10));
         var config = new ConsumerConfig
         {
             BootstrapServers = KAFKA_BOOTSTRAP_SERVERS,
@@ -64,19 +65,21 @@ public class KafkaBroker : IBroker
 
         try
         {
-            AssignNextPartition(id, consumer, topic);
+            var id = AssignNextPartition(consumer, topic);
+            try
+            {
+                Log($"[{id}] Starting Consumer...");
+                var cr = consumer.Consume(cts.Token);
 
-            Log($"[{id}] Starting Consumer...");
-            var cr = consumer.Consume(cts.Token);
-
-            var msg = cr.Message.Value;
-            Log($"[{id}] Received {msg}");
-            return msg;
-        }
-        catch (OperationCanceledException)
-        {
-            Log($"[{id}] TIMED OUT");
-            return null;
+                var msg = cr.Message.Value;
+                Log($"[{id}] Received {msg}");
+                return msg;
+            }
+            catch (OperationCanceledException)
+            {
+                Log($"[{id}] TIMED OUT");
+                return null;
+            }
         }
         finally
         {
@@ -84,7 +87,7 @@ public class KafkaBroker : IBroker
         }
     }
 
-    public bool SupportsScaleOut => false;
+    public bool SupportsCompetingConsumer => false;
 
     public const string Name = "Kafka";
 
@@ -107,5 +110,65 @@ public class KafkaBroker : IBroker
         await admin.CreateTopicsAsync([topicSpecification]);
         _partitionCount = partitionCount;
         Log($"Created topic {topic} with partitions {partitionCount}");
+    }
+
+    private class KafkaHandler(TaskCompletionSource pollingStopped, CancellationTokenSource cancellationTokenSource) : IMessageHandler
+    {
+        public async Task Stop()
+        {
+            cancellationTokenSource.Cancel();
+            await pollingStopped.Task;
+        }
+    }
+
+    private void DoMessageHandlerLoop(string topic, Action<string> handler, TaskCompletionSource pollingStopped, CancellationToken cancellationToken)
+    {
+
+        var config = new ConsumerConfig
+        {
+            BootstrapServers = KAFKA_BOOTSTRAP_SERVERS,
+            GroupId = "queues-vs-streams-default",
+            AutoOffsetReset = AutoOffsetReset.Earliest,
+            BrokerAddressFamily = BrokerAddressFamily.V4,
+        };
+
+        using var consumer = new ConsumerBuilder<string, string>(config).Build();
+
+
+        try
+        {
+            var id = AssignNextPartition(consumer, topic);
+
+            try
+            {
+                Log($"[{id}] Starting Consumer loop...");
+                while (true)
+                {
+
+                    var cr = consumer.Consume(cancellationToken);
+
+                    var msg = cr.Message.Value;
+                    Log($"[{id}] Received {msg}");
+                    handler(msg);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                pollingStopped.SetResult();
+                Log($"[{id}] STOPPED");
+            }
+        }
+        finally
+        {
+            consumer.Close();
+        }
+    }
+
+    public async Task<IMessageHandler> StartHandlingMessagesAsync(string topic, Action<string> handler)
+    {
+        var cts = new CancellationTokenSource();
+        var pollingStopped = new TaskCompletionSource();
+        var _ = Task.Run(() => DoMessageHandlerLoop(topic, handler, pollingStopped, cts.Token));
+        return new KafkaHandler(pollingStopped, cts);
     }
 }

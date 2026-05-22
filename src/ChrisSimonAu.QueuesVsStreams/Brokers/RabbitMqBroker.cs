@@ -96,7 +96,7 @@ public class RabbitMqBroker : IBroker
 
     public const string Name = "RabbitMq";
 
-    public bool SupportsScaleOut => true;
+    public bool SupportsCompetingConsumer => true;
 
     public override string ToString() => Name;
 
@@ -104,5 +104,42 @@ public class RabbitMqBroker : IBroker
     {
         using var connection = await Connect();
         await EnsureQueueExists(connection, queueName);
+    }
+
+    private class RabbitMqHandler(int handlerId, IConsumer consumer) : IMessageHandler
+    {
+        private readonly int handlerId = handlerId;
+        private readonly IConsumer consumer = consumer;
+
+        public async Task Stop()
+        {
+            Log($"[{handlerId}] STOPPING");
+            await consumer.CloseAsync();
+            consumer.Dispose();
+        }
+    }
+
+    private int nextHandlerId = 0;
+
+    public async Task<IMessageHandler> StartHandlingMessagesAsync(string to, Action<string> handler)
+    {
+        var handlerId = nextHandlerId;
+        nextHandlerId++;
+        using var connection = await Connect();
+        var queueName = await EnsureQueueExists(connection, to);
+
+        var consumer = await connection.ConsumerBuilder()
+            .Queue(queueName)
+            .MessageHandler((ctx, message) =>
+            {
+                var msg = Encoding.UTF8.GetString(message.Body()!);
+                ctx.Accept();
+                Log($"[{handlerId}] Received {msg}");
+                handler(msg);
+                return Task.CompletedTask;
+            })
+            .BuildAndStartAsync();
+
+        return new RabbitMqHandler(handlerId, consumer);
     }
 }

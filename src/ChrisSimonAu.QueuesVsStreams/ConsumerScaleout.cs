@@ -11,8 +11,8 @@ public class ConsumerScaleOut
     {
         await broker.SendMessageAsync(to, msg);
 
-        var receivedMsg1Task = broker.WaitForMessageAsync(to, 1000);
-        var receivedMsg2Task = broker.WaitForMessageAsync(to, 1000);
+        var receivedMsg1Task = broker.WaitForMessageAsync(to, 500);
+        var receivedMsg2Task = broker.WaitForMessageAsync(to, 500);
 
         return await Task.WhenAll(receivedMsg1Task, receivedMsg2Task);
     }
@@ -27,7 +27,7 @@ public class ConsumerScaleOut
         var receivedMessages = await SendMessageAndAttemptReceiveTwice(broker, to, msgToSend);
 
         var expectedMessageCount =
-            broker.SupportsScaleOut ? 1 : 2;
+            broker.SupportsCompetingConsumer ? 1 : 2;
 
         AssertReceivedMessageCount(receivedMessages, msgToSend, expectedMessageCount);
     }
@@ -45,5 +45,40 @@ public class ConsumerScaleOut
         var receivedMessages = await SendMessageAndAttemptReceiveTwice(broker, to, msgToSend);
 
         AssertReceivedMessageCount(receivedMessages, msgToSend, 1);
+    }
+
+    [Theory]
+    [ClassData(typeof(BrokerList))]
+    public async Task OneHandlerFails(IBroker broker)
+    {
+        var to = $"partition-reader-fails";
+
+        await broker.CreateAsync(to, 2);
+
+        var receivedMessages = new List<string>();
+
+        var handler1 = await broker.StartHandlingMessagesAsync(to, receivedMessages.Add);
+        var handler2 = await broker.StartHandlingMessagesAsync(to, receivedMessages.Add);
+
+        await broker.SendMessageAsync(to, $"D1: {Guid.NewGuid()}");
+        await broker.SendMessageAsync(to, $"A2: {Guid.NewGuid()}");
+        await broker.SendMessageAsync(to, $"D3: {Guid.NewGuid()}");
+        await broker.SendMessageAsync(to, $"A4: {Guid.NewGuid()}");
+
+        await handler2.Stop();
+
+        await broker.SendMessageAsync(to, $"D5: {Guid.NewGuid()}");
+        await broker.SendMessageAsync(to, $"A6: {Guid.NewGuid()}");
+        await broker.SendMessageAsync(to, $"D7: {Guid.NewGuid()}");
+        await broker.SendMessageAsync(to, $"A8: {Guid.NewGuid()}");
+
+        await Task.Delay(500, TestContext.Current.CancellationToken);
+
+        var expectedMessageCount =
+            broker.SupportsCompetingConsumer ? 8 : 6;
+
+        Log($"Received {receivedMessages.Count} messages.");
+
+        Assert.Equal(expectedMessageCount, receivedMessages.Count);
     }
 }
