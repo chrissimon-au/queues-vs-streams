@@ -12,9 +12,9 @@ public class SimpleMessageSend
 
         var msgToSend = Guid.NewGuid().ToString();
 
-        await broker.SendMessage(to, msgToSend);
+        await broker.SendMessageAsync(to, msgToSend);
 
-        var receivedMsg = await broker.WaitForMessage(to);
+        var receivedMsg = await broker.WaitForMessageAsync(to);
 
         Assert.Equal(msgToSend, receivedMsg);
     }

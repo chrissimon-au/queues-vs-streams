@@ -31,15 +31,16 @@ public class RabbitMqBroker : IBroker
         IManagement management = connection.Management();
         IQueueSpecification queueSpec = management.Queue(BrokerName.Normalize(queueName)).Type(QueueType.QUORUM);
         await queueSpec.DeclareAsync();
+        Log($"Created queue {queueName}");
         return queueSpec.QueueName;
     }
 
-    public async Task SendMessage(string to, string body)
+    public async Task SendMessageAsync(string to, string body)
     {
-        var connection = await Connect();
+        using var connection = await Connect();
         var queueName = await EnsureQueueExists(connection, to);
 
-        IPublisher publisher = await connection.PublisherBuilder().Queue(queueName).BuildAsync();
+        using var publisher = await connection.PublisherBuilder().Queue(queueName).BuildAsync();
         try
         {
             var message = new AmqpMessage(Encoding.UTF8.GetBytes(body));
@@ -50,7 +51,7 @@ public class RabbitMqBroker : IBroker
                 throw new Exception($"Unexpected publish outcome: {pr.Outcome.State}");
             }
 
-            Console.WriteLine($" [x] Sent {body}");
+            Log($"Sent {body}");
         }
         finally
         {
@@ -58,21 +59,22 @@ public class RabbitMqBroker : IBroker
         }
     }
 
-    public async Task<string?> WaitForMessage(string to, int timeoutMs)
+    public async Task<string?> WaitForMessageAsync(string to, int timeoutMs)
     {
-        var connection = await Connect();
+        using var connection = await Connect();
         var queueName = await EnsureQueueExists(connection, to);
 
         var received = new TaskCompletionSource<string>();
 
         _ = Task.Delay(timeoutMs).ContinueWith(_ => received.TrySetCanceled());
 
-        IConsumer consumer = await connection.ConsumerBuilder()
+        using var consumer = await connection.ConsumerBuilder()
                 .Queue(queueName)
                 .MessageHandler((ctx, message) =>
                 {
                     var msg = Encoding.UTF8.GetString(message.Body()!);
                     ctx.Accept();
+                    Log($"Received {msg}");
                     received.TrySetResult(msg);
                     return Task.CompletedTask;
                 })
@@ -94,5 +96,13 @@ public class RabbitMqBroker : IBroker
 
     public const string Name = "RabbitMq";
 
+    public bool SupportsScaleOut => true;
+
     public override string ToString() => Name;
+
+    public async Task CreateAsync(string queueName, int partitionCount)
+    {
+        using var connection = await Connect();
+        await EnsureQueueExists(connection, queueName);
+    }
 }

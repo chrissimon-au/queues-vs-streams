@@ -2,12 +2,16 @@ namespace ChrisSimonAu.QueuesVsStreams.Brokers;
 
 public interface IBroker
 {
-    public Task SendMessage(string to, string msg);
+    public Task SendMessageAsync(string to, string msg);
 
-    public Task<string?> WaitForMessage(string channel, int timeoutMs = 30000);
+    public Task<string?> WaitForMessageAsync(string channel, int timeoutMs = 30000);
+
+    public Task CreateAsync(string to, int partitionCount);
+
+    public bool SupportsScaleOut { get; }
 }
 
 public static class BrokerName
 {
-    public static string Normalize(string name) => $"{Global.TestRunId}-{name}";
+    public static string Normalize(string name) => $"{TestRunId}-{name}";
 }
