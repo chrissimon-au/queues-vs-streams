@@ -59,30 +59,14 @@ public class RabbitMqBroker : IBroker
         }
     }
 
-    public async Task<string?> WaitForMessageAsync(string to, int timeoutMs)
+    public async Task<string?> WaitForFirstMessageAsync(string to, int timeoutMs)
     {
-        using var connection = await Connect();
-        var queueName = await EnsureQueueExists(connection, to);
-
-        var received = new TaskCompletionSource<string>();
-
-        _ = Task.Delay(timeoutMs).ContinueWith(_ => received.TrySetCanceled());
-
-        using var consumer = await connection.ConsumerBuilder()
-                .Queue(queueName)
-                .MessageHandler((ctx, message) =>
-                {
-                    var msg = Encoding.UTF8.GetString(message.Body()!);
-                    ctx.Accept();
-                    Log($"Received {msg}");
-                    received.TrySetResult(msg);
-                    return Task.CompletedTask;
-                })
-                .BuildAndStartAsync();
-
+        var receivedMessage = new TaskCompletionSource<string>();
+        var msgHandler = await StartHandlingMessagesAsync(to, receivedMessage.SetResult);
+        _ = Task.Delay(timeoutMs).ContinueWith(_ => receivedMessage.SetCanceled());
         try
         {
-            return await received.Task;
+            return await receivedMessage.Task;
         }
         catch (TaskCanceledException)
         {
@@ -90,7 +74,7 @@ public class RabbitMqBroker : IBroker
         }
         finally
         {
-            await consumer.CloseAsync();
+            await msgHandler.Stop();
         }
     }
 
@@ -108,14 +92,14 @@ public class RabbitMqBroker : IBroker
 
     private class RabbitMqHandler(int handlerId, IConsumer consumer) : IMessageHandler
     {
-        private readonly int handlerId = handlerId;
-        private readonly IConsumer consumer = consumer;
+        private readonly int _handlerId = handlerId;
+        private readonly IConsumer _consumer = consumer;
 
         public async Task Stop()
         {
-            Log($"[{handlerId}] STOPPING");
-            await consumer.CloseAsync();
-            consumer.Dispose();
+            Log($"[{_handlerId}] STOPPING");
+            await _consumer.CloseAsync();
+            _consumer.Dispose();
         }
     }
 

@@ -14,7 +14,7 @@ public class SimpleMessageSend
 
         await broker.SendMessageAsync(to, msgToSend);
 
-        var receivedMsg = await broker.WaitForMessageAsync(to);
+        var receivedMsg = await broker.WaitForFirstMessageAsync(to);
 
         Assert.Equal(msgToSend, receivedMsg);
     }

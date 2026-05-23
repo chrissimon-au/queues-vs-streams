@@ -1,5 +1,6 @@
 namespace ChrisSimonAu.QueuesVsStreams.Brokers;
 
+
 public interface IMessageHandler
 {
     public Task Stop();
@@ -9,7 +10,7 @@ public interface IBroker
 {
     public Task SendMessageAsync(string to, string msg);
 
-    public Task<string?> WaitForMessageAsync(string channel, int timeoutMs = 30000);
+    public Task<string?> WaitForFirstMessageAsync(string channel, int timeoutMs = DEFAULT_TIMEOUT_MS);
 
     public Task CreateAsync(string to, int partitionCount);
 

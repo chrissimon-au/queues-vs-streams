@@ -11,8 +11,8 @@ public class ConsumerScaleOut
     {
         await broker.SendMessageAsync(to, msg);
 
-        var receivedMsg1Task = broker.WaitForMessageAsync(to, 500);
-        var receivedMsg2Task = broker.WaitForMessageAsync(to, 500);
+        var receivedMsg1Task = broker.WaitForFirstMessageAsync(to, 500);
+        var receivedMsg2Task = broker.WaitForFirstMessageAsync(to, 500);
 
         return await Task.WhenAll(receivedMsg1Task, receivedMsg2Task);
     }

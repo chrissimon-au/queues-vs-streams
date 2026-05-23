@@ -24,11 +24,6 @@ public class KafkaBroker : IBroker
         Log($"Sent {msg}");
     }
 
-    public Task<string?> WaitForMessageAsync(string topic, int timeoutMs)
-    {
-        return Task.Run(() => WaitForMessage(topic, timeoutMs));
-    }
-
     private int AssignNextPartition(IConsumer<string, string> consumer, string topic)
     {
         TopicPartitionOffset topicPartitionOffset;
@@ -47,43 +42,22 @@ public class KafkaBroker : IBroker
         return topicPartitionOffset.Partition.Value;
     }
 
-    private async Task<string?> WaitForMessage(string topic, int timeoutMs)
+    public async Task<string?> WaitForFirstMessageAsync(string topic, int timeoutMs)
     {
-        var config = new ConsumerConfig
-        {
-            BootstrapServers = KAFKA_BOOTSTRAP_SERVERS,
-            GroupId = "queues-vs-streams-default",
-            AutoOffsetReset = AutoOffsetReset.Earliest,
-            BrokerAddressFamily = BrokerAddressFamily.V4,
-        };
-
-        var cts = new CancellationTokenSource();
-
-        cts.CancelAfter(timeoutMs);
-
-        using var consumer = new ConsumerBuilder<string, string>(config).Build();
-
+        var receivedMessage = new TaskCompletionSource<string>();
+        var msgHandler = await StartHandlingMessagesAsync(topic, receivedMessage.SetResult);
+        _ = Task.Delay(timeoutMs).ContinueWith(_ => receivedMessage.SetCanceled());
         try
         {
-            var id = AssignNextPartition(consumer, topic);
-            try
-            {
-                Log($"[{id}] Starting Consumer...");
-                var cr = consumer.Consume(cts.Token);
-
-                var msg = cr.Message.Value;
-                Log($"[{id}] Received {msg}");
-                return msg;
-            }
-            catch (OperationCanceledException)
-            {
-                Log($"[{id}] TIMED OUT");
-                return null;
-            }
+            return await receivedMessage.Task;
+        }
+        catch (TaskCanceledException)
+        {
+            return null;
         }
         finally
         {
-            consumer.Close();
+            await msgHandler.Stop();
         }
     }
 
@@ -114,6 +88,9 @@ public class KafkaBroker : IBroker
 
     private class KafkaHandler(TaskCompletionSource pollingStopped, CancellationTokenSource cancellationTokenSource) : IMessageHandler
     {
+        private readonly TaskCompletionSource pollingStopped = pollingStopped;
+        private readonly CancellationTokenSource cancellationTokenSource = cancellationTokenSource;
+
         public async Task Stop()
         {
             cancellationTokenSource.Cancel();
@@ -134,7 +111,6 @@ public class KafkaBroker : IBroker
 
         using var consumer = new ConsumerBuilder<string, string>(config).Build();
 
-
         try
         {
             var id = AssignNextPartition(consumer, topic);
@@ -144,7 +120,6 @@ public class KafkaBroker : IBroker
                 Log($"[{id}] Starting Consumer loop...");
                 while (true)
                 {
-
                     var cr = consumer.Consume(cancellationToken);
 
                     var msg = cr.Message.Value;

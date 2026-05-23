@@ -6,6 +6,9 @@ namespace ChrisSimonAu.QueuesVsStreams;
 
 public static class Global
 {
+
+    public const int DEFAULT_TIMEOUT_MS = 30000;
+
     public static readonly string TestRunId = DateTime.Now.Ticks.ToString();
 
     public static void Log(string msg)
