@@ -4,43 +4,45 @@ using ChrisSimonAu.QueuesVsStreams.Brokers;
 
 public class ConsumerScaleOut
 {
-    private static void AssertReceivedMessageCount(IEnumerable<string?> msgs, string expectedMessage, int expectedMessageCount) =>
-        Assert.Equal(expectedMessageCount, msgs.Count(m => m != null && m == expectedMessage));
 
-    private static async Task<IEnumerable<string?>> SendMessageAndAttemptReceiveTwice(IBroker broker, string to, string msg)
+    private static Action<string> ReceiveMessageHandler(List<string> receivedMessages, int expectedMessageCount, TaskCompletionSource completedTask)
     {
-        await broker.SendMessageAsync(to, msg);
-
-        var receivedMsg1Task = broker.WaitForFirstMessageAsync(to, broker.ExpectedWarmupTime);
-        var receivedMsg2Task = broker.WaitForFirstMessageAsync(to, broker.ExpectedWarmupTime);
-
-        return await Task.WhenAll(receivedMsg1Task, receivedMsg2Task);
+        return (msg) =>
+        {
+            receivedMessages.Add(msg);
+            if (receivedMessages.Count >= expectedMessageCount)
+            {
+                completedTask.SetResult();
+            }
+        };
     }
 
     [Theory]
     [ClassData(typeof(BrokerList))]
     public async Task ScaleoutConsumersPastPartitionCount(IBroker broker)
     {
-        var to = $"consumer-scale-out";
+        var to = $"consumer-scale-out-past-partition-count";
         var msgToSend = Guid.NewGuid().ToString();
 
-        await broker.CreateAsync(to, 1);
+        var expectedMessageCount = broker.SupportsDynamicConsumers ? 4 : 8;
 
         var receivedMessages = new List<string>();
+        var completed = new TaskCompletionSource();
+        _ = Task.Delay(10000, TestContext.Current.CancellationToken).ContinueWith(async _ => completed.SetCanceled());
+
+        var handler = ReceiveMessageHandler(receivedMessages, expectedMessageCount, completed);
 
         // 2 consumers, 1 partition
-        var handler1 = await broker.StartHandlingMessagesAsync(to, receivedMessages.Add);
-        var handler2 = await broker.StartHandlingMessagesAsync(to, receivedMessages.Add);
+        await broker.CreateAsync(to, 1);
+        await broker.StartHandlingMessagesAsync(to, handler);
+        await broker.StartHandlingMessagesAsync(to, handler);
 
         await broker.SendMessageAsync(to, $"D1: {Guid.NewGuid()}");
         await broker.SendMessageAsync(to, $"A2: {Guid.NewGuid()}");
         await broker.SendMessageAsync(to, $"D3: {Guid.NewGuid()}");
         await broker.SendMessageAsync(to, $"A4: {Guid.NewGuid()}");
 
-        await Task.Delay(broker.ExpectedWarmupTime, TestContext.Current.CancellationToken);
-
-        var expectedMessageCount =
-            broker.SupportsDynamicConsumers ? 4 : 8;
+        await completed.Task;
 
         Log($"Received {receivedMessages.Count} messages.");
 
@@ -52,32 +54,52 @@ public class ConsumerScaleOut
     public async Task ScaleoutConsumersWithPartitions(IBroker broker)
     {
         var to = $"consumer-scale-out-with-partitions";
-
-        await broker.CreateAsync(to, 2);
-
         var msgToSend = Guid.NewGuid().ToString();
 
-        var receivedMessages = await SendMessageAndAttemptReceiveTwice(broker, to, msgToSend);
+        var receivedMessages = new List<string>();
+        var expectedMessageCount = 4;
 
-        AssertReceivedMessageCount(receivedMessages, msgToSend, 1);
+        var completed = new TaskCompletionSource();
+        _ = Task.Delay(10000, TestContext.Current.CancellationToken).ContinueWith(async _ => completed.SetCanceled());
+
+        var handler = ReceiveMessageHandler(receivedMessages, expectedMessageCount, completed);
+
+        // 2 consumers, 2 partitions
+        await broker.CreateAsync(to, 2);
+        var handler1 = await broker.StartHandlingMessagesAsync(to, handler);
+        var handler2 = await broker.StartHandlingMessagesAsync(to, handler);
+
+        await broker.SendMessageAsync(to, $"D1: {Guid.NewGuid()}");
+        await broker.SendMessageAsync(to, $"A2: {Guid.NewGuid()}");
+        await broker.SendMessageAsync(to, $"D3: {Guid.NewGuid()}");
+        await broker.SendMessageAsync(to, $"A4: {Guid.NewGuid()}");
+
+        await completed.Task;
+
+        Log($"Received {receivedMessages.Count} messages.");
+
+        Assert.Equal(expectedMessageCount, receivedMessages.Count);
     }
 
     [Theory]
     [ClassData(typeof(BrokerList))]
     public async Task OneHandlerFails(IBroker broker)
     {
-        var to = $"partition-reader-fails";
-
-        await broker.CreateAsync(to, 2);
+        var to = $"partition-handler-fails";
 
         var receivedMessages = new List<string>();
 
-        // 2 consumers, 2 partitions
-        var handler1 = await broker.StartHandlingMessagesAsync(to, receivedMessages.Add);
-        var handler2 = await broker.StartHandlingMessagesAsync(to, receivedMessages.Add);
+        var expectedMessageCount = broker.SupportsDynamicConsumers ? 8 : 6;
 
-        // Wait for consumer group leader/partition allocation
-        await Task.Delay(broker.ExpectedWarmupTime, TestContext.Current.CancellationToken);
+        var completed = new TaskCompletionSource();
+        _ = Task.Delay(10000, TestContext.Current.CancellationToken).ContinueWith(async _ => completed.SetCanceled());
+
+        var handler = ReceiveMessageHandler(receivedMessages, expectedMessageCount, completed);
+
+        // 2 consumers, 2 partitions
+        await broker.CreateAsync(to, 2);
+        var handler1 = await broker.StartHandlingMessagesAsync(to, handler);
+        var handler2 = await broker.StartHandlingMessagesAsync(to, handler);
 
         await broker.SendMessageAsync(to, $"D1: {Guid.NewGuid()}");
         await broker.SendMessageAsync(to, $"A2: {Guid.NewGuid()}");
@@ -91,10 +113,7 @@ public class ConsumerScaleOut
         await broker.SendMessageAsync(to, $"D7: {Guid.NewGuid()}");
         await broker.SendMessageAsync(to, $"A8: {Guid.NewGuid()}");
 
-        await Task.Delay(broker.ExpectedWarmupTime, TestContext.Current.CancellationToken);
-
-        var expectedMessageCount =
-            broker.SupportsDynamicConsumers ? 8 : 6;
+        await completed.Task;
 
         Log($"Received {receivedMessages.Count} messages.");
 

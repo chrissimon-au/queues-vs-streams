@@ -81,8 +81,6 @@ public class RabbitMqBroker : IBroker
 
     public bool SupportsDynamicConsumers => true;
 
-    public int ExpectedWarmupTime => 300;
-
     public override string ToString() => Name;
 
     public async Task CreateAsync(string queueName, int partitionCount)

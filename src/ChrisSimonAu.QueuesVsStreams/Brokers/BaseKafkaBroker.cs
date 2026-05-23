@@ -126,6 +126,7 @@ public abstract class BaseKafkaBroker : IBroker
         var cts = new CancellationTokenSource();
         var pollingStopped = new TaskCompletionSource();
         var _ = Task.Run(() => DoMessageHandlerLoop(topic, handler, pollingStopped, cts.Token));
+        await Task.Delay(ExpectedWarmupTime, TestContext.Current.CancellationToken);
         return new KafkaHandler(pollingStopped, cts);
     }
 }

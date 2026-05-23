@@ -30,7 +30,7 @@ public class LowLevelKafkaBroker : BaseKafkaBroker
 
     protected override string TopicPrefix => "ll";
 
-    public override int ExpectedWarmupTime => 400;
+    public override int ExpectedWarmupTime => 0;
 
     public const string Name = "LowLevelKafka";
 

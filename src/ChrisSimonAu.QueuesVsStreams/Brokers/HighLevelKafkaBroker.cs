@@ -14,7 +14,7 @@ public class HighLevelKafkaBroker : BaseKafkaBroker
 
     protected override string TopicPrefix => "hl";
 
-    public override int ExpectedWarmupTime => 10000;
+    public override int ExpectedWarmupTime => 3000;
 
     public const string Name = "HighLevelKafka";
 

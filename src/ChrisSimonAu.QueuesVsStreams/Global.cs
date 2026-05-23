@@ -13,6 +13,6 @@ public static class Global
 
     public static void Log(string msg)
     {
-        Console.WriteLine($"{DateTime.Now:O}: {msg}");
+        Console.WriteLine($"{DateTime.Now:s}: {msg}");
     }
 }
