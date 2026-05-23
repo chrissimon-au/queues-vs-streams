@@ -9,7 +9,8 @@ public class BrokerList : TheoryData<IBroker>
 
     public BrokerList()
     {
-        AddBroker<KafkaBroker>();
+        AddBroker<LowLevelKafkaBroker>();
+        AddBroker<HighLevelKafkaBroker>();
         AddBroker<RabbitMqBroker>();
     }
 }

@@ -3,7 +3,7 @@ using ChrisSimonAu.QueuesVsStreams.Brokers;
 
 [assembly: RegisterXunitSerializer(
     typeof(BrokerSerializer),
-    typeof(IBroker), typeof(KafkaBroker), typeof(RabbitMqBroker)
+    typeof(IBroker), typeof(LowLevelKafkaBroker), typeof(RabbitMqBroker)
 )]
 
 namespace ChrisSimonAu.QueuesVsStreams.Brokers;
@@ -31,7 +31,8 @@ public class BrokerSerializer : IXunitSerializer
         return
             serializedValue switch
             {
-                KafkaBroker.Name => new KafkaBroker(),
+                LowLevelKafkaBroker.Name => new LowLevelKafkaBroker(),
+                HighLevelKafkaBroker.Name => new HighLevelKafkaBroker(),
                 RabbitMqBroker.Name => new RabbitMqBroker(),
                 _ => throw new Exception("Unknown")
             };

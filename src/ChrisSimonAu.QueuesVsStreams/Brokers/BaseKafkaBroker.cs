@@ -1,16 +1,20 @@
 namespace ChrisSimonAu.QueuesVsStreams.Brokers;
 
-using System.Runtime.CompilerServices;
 using Confluent.Kafka;
 using Confluent.Kafka.Admin;
-using Microsoft.Testing.Platform.Extensions.TestFramework;
 
-public class KafkaBroker : IBroker
+public abstract class BaseKafkaBroker : IBroker
 {
     private static readonly string KAFKA_BOOTSTRAP_SERVERS = $"localhost:{Environment.GetEnvironmentVariable("KAFKA_PORT")}";
-    private int _partitionCount = 1;
-    private readonly Lock _nextPartitionLock = new();
-    private int _nextPartition = 0;
+    protected int _partitionCount = 1;
+
+    protected abstract string TopicPrefix { get; }
+
+    public abstract bool SupportsDynamicConsumers { get; }
+
+    public abstract int ExpectedWarmupTime { get; }
+
+    protected string NormalizeTopicName(string topicName) => TopicPrefix + "-" + BrokerName.Normalize(topicName);
 
     public async Task SendMessageAsync(string topic, string msg)
     {
@@ -20,27 +24,11 @@ public class KafkaBroker : IBroker
             BrokerAddressFamily = BrokerAddressFamily.V4,
         };
         using var producer = new ProducerBuilder<string, string>(config).Build();
-        await producer.ProduceAsync(BrokerName.Normalize(topic), new Message<string, string> { Key = msg[..1], Value = msg });
+        await producer.ProduceAsync(NormalizeTopicName(topic), new Message<string, string> { Key = msg[..1], Value = msg });
         Log($"Sent {msg}");
     }
 
-    private int AssignNextPartition(IConsumer<string, string> consumer, string topic)
-    {
-        TopicPartitionOffset topicPartitionOffset;
-        using (_nextPartitionLock.EnterScope())
-        {
-            Log($"[{_nextPartition}] Assigning to partition {_nextPartition} of {_partitionCount}");
-            var tp = new TopicPartition(BrokerName.Normalize(topic), new Partition(_nextPartition));
-            topicPartitionOffset = new TopicPartitionOffset(
-                tp,
-                Offset.Stored
-            );
-            _nextPartition = (_nextPartition + 1) % _partitionCount;
-        }
-
-        consumer.Assign([topicPartitionOffset]);
-        return topicPartitionOffset.Partition.Value;
-    }
+    protected abstract int SetupConsumer(IConsumer<string, string> consumer, string topic);
 
     public async Task<string?> WaitForFirstMessageAsync(string topic, int timeoutMs)
     {
@@ -61,12 +49,6 @@ public class KafkaBroker : IBroker
         }
     }
 
-    public bool SupportsCompetingConsumer => false;
-
-    public const string Name = "Kafka";
-
-    public override string ToString() => Name;
-
     public async Task CreateAsync(string topic, int partitionCount)
     {
         var config = new AdminClientConfig()
@@ -78,7 +60,7 @@ public class KafkaBroker : IBroker
 
         var topicSpecification = new TopicSpecification
         {
-            Name = BrokerName.Normalize(topic),
+            Name = NormalizeTopicName(topic),
             NumPartitions = partitionCount,
         };
         await admin.CreateTopicsAsync([topicSpecification]);
@@ -113,7 +95,7 @@ public class KafkaBroker : IBroker
 
         try
         {
-            var id = AssignNextPartition(consumer, topic);
+            var id = SetupConsumer(consumer, topic);
 
             try
             {

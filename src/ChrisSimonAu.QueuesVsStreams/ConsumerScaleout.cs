@@ -11,8 +11,8 @@ public class ConsumerScaleOut
     {
         await broker.SendMessageAsync(to, msg);
 
-        var receivedMsg1Task = broker.WaitForFirstMessageAsync(to, 500);
-        var receivedMsg2Task = broker.WaitForFirstMessageAsync(to, 500);
+        var receivedMsg1Task = broker.WaitForFirstMessageAsync(to, broker.ExpectedWarmupTime);
+        var receivedMsg2Task = broker.WaitForFirstMessageAsync(to, broker.ExpectedWarmupTime);
 
         return await Task.WhenAll(receivedMsg1Task, receivedMsg2Task);
     }
@@ -27,7 +27,7 @@ public class ConsumerScaleOut
         var receivedMessages = await SendMessageAndAttemptReceiveTwice(broker, to, msgToSend);
 
         var expectedMessageCount =
-            broker.SupportsCompetingConsumer ? 1 : 2;
+            broker.SupportsDynamicConsumers ? 1 : 2;
 
         AssertReceivedMessageCount(receivedMessages, msgToSend, expectedMessageCount);
     }
@@ -60,6 +60,9 @@ public class ConsumerScaleOut
         var handler1 = await broker.StartHandlingMessagesAsync(to, receivedMessages.Add);
         var handler2 = await broker.StartHandlingMessagesAsync(to, receivedMessages.Add);
 
+        // Wait for consumer group leader/partition allocation
+        await Task.Delay(broker.ExpectedWarmupTime, TestContext.Current.CancellationToken);
+
         await broker.SendMessageAsync(to, $"D1: {Guid.NewGuid()}");
         await broker.SendMessageAsync(to, $"A2: {Guid.NewGuid()}");
         await broker.SendMessageAsync(to, $"D3: {Guid.NewGuid()}");
@@ -72,10 +75,10 @@ public class ConsumerScaleOut
         await broker.SendMessageAsync(to, $"D7: {Guid.NewGuid()}");
         await broker.SendMessageAsync(to, $"A8: {Guid.NewGuid()}");
 
-        await Task.Delay(500, TestContext.Current.CancellationToken);
+        await Task.Delay(broker.ExpectedWarmupTime, TestContext.Current.CancellationToken);
 
         var expectedMessageCount =
-            broker.SupportsCompetingConsumer ? 8 : 6;
+            broker.SupportsDynamicConsumers ? 8 : 6;
 
         Log($"Received {receivedMessages.Count} messages.");
 

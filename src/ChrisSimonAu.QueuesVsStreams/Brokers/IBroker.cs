@@ -16,7 +16,9 @@ public interface IBroker
 
     public Task<IMessageHandler> StartHandlingMessagesAsync(string channel, Action<string> handler);
 
-    public bool SupportsCompetingConsumer { get; }
+    public bool SupportsDynamicConsumers { get; }
+
+    public int ExpectedWarmupTime { get; }
 }
 
 public static class BrokerName

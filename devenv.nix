@@ -12,9 +12,13 @@
   languages.dotnet.package = pkgs.dotnet-sdk_10;
 
   # https://devenv.sh/services/
-  services.kafka.enable = true;
-  services.rabbitmq.enable = true;
-  services.rabbitmq.managementPlugin.enable = true;
+  services.kafka = {
+    enable = true;
+  };
+  services.rabbitmq = {
+    enable = true;
+    managementPlugin.enable = true;
+  };
 
   scripts.data-reset.exec = ''
     echo "Deleting RabbitMq Queues..."

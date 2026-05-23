@@ -80,7 +80,9 @@ public class RabbitMqBroker : IBroker
 
     public const string Name = "RabbitMq";
 
-    public bool SupportsCompetingConsumer => true;
+    public bool SupportsDynamicConsumers => true;
+
+    public int ExpectedWarmupTime => 300;
 
     public override string ToString() => Name;
 
