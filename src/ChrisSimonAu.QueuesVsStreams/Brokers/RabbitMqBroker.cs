@@ -31,7 +31,6 @@ public class RabbitMqBroker : IBroker
         IManagement management = connection.Management();
         IQueueSpecification queueSpec = management.Queue(BrokerName.Normalize(queueName)).Type(QueueType.QUORUM);
         await queueSpec.DeclareAsync();
-        Log($"Created queue {queueName}");
         return queueSpec.QueueName;
     }
 
@@ -90,11 +89,12 @@ public class RabbitMqBroker : IBroker
     {
         using var connection = await Connect();
         await EnsureQueueExists(connection, queueName);
+        Log($"Created queue {queueName}");
     }
 
-    private class RabbitMqHandler(int handlerId, IConsumer consumer) : IMessageHandler
+    private class RabbitMqHandler(string handlerId, IConsumer consumer) : IMessageHandler
     {
-        private readonly int _handlerId = handlerId;
+        private readonly string _handlerId = handlerId;
         private readonly IConsumer _consumer = consumer;
 
         public async Task Stop()
@@ -105,12 +105,9 @@ public class RabbitMqBroker : IBroker
         }
     }
 
-    private int nextHandlerId = 0;
-
     public async Task<IMessageHandler> StartHandlingMessagesAsync(string to, Action<string> handler)
     {
-        var handlerId = nextHandlerId;
-        nextHandlerId++;
+        var handlerId = Random.Shared.NextInt64(100).ToString();
         using var connection = await Connect();
         var queueName = await EnsureQueueExists(connection, to);
 
@@ -125,6 +122,7 @@ public class RabbitMqBroker : IBroker
                 return Task.CompletedTask;
             })
             .BuildAndStartAsync();
+        Log($"[{handlerId}] Started handling messages");
 
         return new RabbitMqHandler(handlerId, consumer);
     }

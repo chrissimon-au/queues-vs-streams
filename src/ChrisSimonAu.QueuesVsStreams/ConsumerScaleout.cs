@@ -24,16 +24,18 @@ public class ConsumerScaleOut
         var to = $"consumer-scale-out";
         var msgToSend = Guid.NewGuid().ToString();
 
+        await broker.CreateAsync(to, 1);
+
         var receivedMessages = new List<string>();
+
+        // 2 consumers, 1 partition
+        var handler1 = await broker.StartHandlingMessagesAsync(to, receivedMessages.Add);
+        var handler2 = await broker.StartHandlingMessagesAsync(to, receivedMessages.Add);
 
         await broker.SendMessageAsync(to, $"D1: {Guid.NewGuid()}");
         await broker.SendMessageAsync(to, $"A2: {Guid.NewGuid()}");
         await broker.SendMessageAsync(to, $"D3: {Guid.NewGuid()}");
         await broker.SendMessageAsync(to, $"A4: {Guid.NewGuid()}");
-
-        // 2 consumers, 1 partition
-        var handler1 = await broker.StartHandlingMessagesAsync(to, receivedMessages.Add);
-        var handler2 = await broker.StartHandlingMessagesAsync(to, receivedMessages.Add);
 
         await Task.Delay(broker.ExpectedWarmupTime, TestContext.Current.CancellationToken);
 

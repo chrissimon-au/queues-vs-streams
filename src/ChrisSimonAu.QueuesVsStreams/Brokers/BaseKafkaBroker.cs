@@ -28,7 +28,7 @@ public abstract class BaseKafkaBroker : IBroker
         Log($"Sent {msg}");
     }
 
-    protected abstract int SetupConsumer(IConsumer<string, string> consumer, string topic);
+    protected abstract string SetupConsumer(IConsumer<string, string> consumer, string topic);
 
     public async Task<string?> WaitForFirstMessageAsync(string topic, int timeoutMs)
     {
@@ -105,7 +105,7 @@ public abstract class BaseKafkaBroker : IBroker
                     var cr = consumer.Consume(cancellationToken);
 
                     var msg = cr.Message.Value;
-                    Log($"[{id}] Received {msg}");
+                    Log($"[{id}]-[{cr.Partition.Value}] Received {msg}");
                     handler(msg);
                 }
             }

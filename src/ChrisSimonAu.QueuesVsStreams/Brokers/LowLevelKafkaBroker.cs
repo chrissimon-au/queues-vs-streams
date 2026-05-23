@@ -7,12 +7,13 @@ public class LowLevelKafkaBroker : BaseKafkaBroker
     private readonly Lock _nextPartitionLock = new();
     private int _nextPartition = 0;
 
-    protected override int SetupConsumer(IConsumer<string, string> consumer, string topic)
+    protected override string SetupConsumer(IConsumer<string, string> consumer, string topic)
     {
         TopicPartitionOffset topicPartitionOffset;
+        string id = Random.Shared.NextInt64(100).ToString();
         using (_nextPartitionLock.EnterScope())
         {
-            Log($"[{_nextPartition}] Assigning to partition {_nextPartition} of {_partitionCount}");
+            Log($"[{id}] Assigning to partition {_nextPartition} of {_partitionCount}");
             var tp = new TopicPartition(NormalizeTopicName(topic), new Partition(_nextPartition));
             topicPartitionOffset = new TopicPartitionOffset(
                 tp,
@@ -22,7 +23,7 @@ public class LowLevelKafkaBroker : BaseKafkaBroker
         }
 
         consumer.Assign([topicPartitionOffset]);
-        return topicPartitionOffset.Partition.Value;
+        return id;
     }
 
     public override bool SupportsDynamicConsumers => false;

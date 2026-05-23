@@ -4,10 +4,10 @@ using Confluent.Kafka;
 
 public class HighLevelKafkaBroker : BaseKafkaBroker
 {
-    protected override int SetupConsumer(IConsumer<string, string> consumer, string topic)
+    protected override string SetupConsumer(IConsumer<string, string> consumer, string topic)
     {
         consumer.Subscribe(NormalizeTopicName(topic));
-        return Convert.ToInt32(Random.Shared.NextInt64(100));
+        return Random.Shared.NextInt64(100).ToString();
     }
 
     public override bool SupportsDynamicConsumers => true;
