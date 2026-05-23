@@ -17,6 +17,17 @@ public class ConsumerScaleOut
         };
     }
 
+    private (List<string>, Action<string>, TaskCompletionSource) SetupMessageReceiving(int expectedMessageCount)
+    {
+        var receivedMessages = new List<string>();
+        var completed = new TaskCompletionSource();
+        _ = Task.Delay(10000, TestContext.Current.CancellationToken).ContinueWith(async _ => completed.SetCanceled());
+
+        var handler = ReceiveMessageHandler(receivedMessages, expectedMessageCount, completed);
+
+        return (receivedMessages, handler, completed);
+    }
+
     [Theory]
     [ClassData(typeof(BrokerList))]
     public async Task ScaleoutConsumersPastPartitionCount(IBroker broker)
@@ -26,11 +37,7 @@ public class ConsumerScaleOut
 
         var expectedMessageCount = broker.SupportsDynamicConsumers ? 4 : 8;
 
-        var receivedMessages = new List<string>();
-        var completed = new TaskCompletionSource();
-        _ = Task.Delay(10000, TestContext.Current.CancellationToken).ContinueWith(async _ => completed.SetCanceled());
-
-        var handler = ReceiveMessageHandler(receivedMessages, expectedMessageCount, completed);
+        var (receivedMessages, handler, completed) = SetupMessageReceiving(expectedMessageCount);
 
         // 2 consumers, 1 partition
         await broker.CreateAsync(to, 1);
@@ -56,13 +63,9 @@ public class ConsumerScaleOut
         var to = $"consumer-scale-out-with-partitions";
         var msgToSend = Guid.NewGuid().ToString();
 
-        var receivedMessages = new List<string>();
         var expectedMessageCount = 4;
 
-        var completed = new TaskCompletionSource();
-        _ = Task.Delay(10000, TestContext.Current.CancellationToken).ContinueWith(async _ => completed.SetCanceled());
-
-        var handler = ReceiveMessageHandler(receivedMessages, expectedMessageCount, completed);
+        var (receivedMessages, handler, completed) = SetupMessageReceiving(expectedMessageCount);
 
         // 2 consumers, 2 partitions
         await broker.CreateAsync(to, 2);
@@ -87,14 +90,9 @@ public class ConsumerScaleOut
     {
         var to = $"partition-handler-fails";
 
-        var receivedMessages = new List<string>();
-
         var expectedMessageCount = broker.SupportsDynamicConsumers ? 8 : 6;
 
-        var completed = new TaskCompletionSource();
-        _ = Task.Delay(10000, TestContext.Current.CancellationToken).ContinueWith(async _ => completed.SetCanceled());
-
-        var handler = ReceiveMessageHandler(receivedMessages, expectedMessageCount, completed);
+        var (receivedMessages, handler, completed) = SetupMessageReceiving(expectedMessageCount);
 
         // 2 consumers, 2 partitions
         await broker.CreateAsync(to, 2);
