@@ -14,7 +14,7 @@ public abstract class BaseKafkaBroker : IBroker
 
     public abstract int ExpectedWarmupTime { get; }
 
-    protected string NormalizeTopicName(string topicName) => TopicPrefix + "-" + BrokerName.Normalize(topicName);
+    protected string NormalizeTopicName(string topicName) => BrokerName.Normalize(TopicPrefix + "-" + topicName);
 
     public async Task SendMessageAsync(string topic, string msg)
     {

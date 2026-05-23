@@ -19,17 +19,30 @@ public class ConsumerScaleOut
 
     [Theory]
     [ClassData(typeof(BrokerList))]
-    public async Task ScaleoutConsumers(IBroker broker)
+    public async Task ScaleoutConsumersPastPartitionCount(IBroker broker)
     {
         var to = $"consumer-scale-out";
         var msgToSend = Guid.NewGuid().ToString();
 
-        var receivedMessages = await SendMessageAndAttemptReceiveTwice(broker, to, msgToSend);
+        var receivedMessages = new List<string>();
+
+        await broker.SendMessageAsync(to, $"D1: {Guid.NewGuid()}");
+        await broker.SendMessageAsync(to, $"A2: {Guid.NewGuid()}");
+        await broker.SendMessageAsync(to, $"D3: {Guid.NewGuid()}");
+        await broker.SendMessageAsync(to, $"A4: {Guid.NewGuid()}");
+
+        // 2 consumers, 1 partition
+        var handler1 = await broker.StartHandlingMessagesAsync(to, receivedMessages.Add);
+        var handler2 = await broker.StartHandlingMessagesAsync(to, receivedMessages.Add);
+
+        await Task.Delay(broker.ExpectedWarmupTime, TestContext.Current.CancellationToken);
 
         var expectedMessageCount =
-            broker.SupportsDynamicConsumers ? 1 : 2;
+            broker.SupportsDynamicConsumers ? 4 : 8;
 
-        AssertReceivedMessageCount(receivedMessages, msgToSend, expectedMessageCount);
+        Log($"Received {receivedMessages.Count} messages.");
+
+        Assert.Equal(expectedMessageCount, receivedMessages.Count);
     }
 
     [Theory]
@@ -57,6 +70,7 @@ public class ConsumerScaleOut
 
         var receivedMessages = new List<string>();
 
+        // 2 consumers, 2 partitions
         var handler1 = await broker.StartHandlingMessagesAsync(to, receivedMessages.Add);
         var handler2 = await broker.StartHandlingMessagesAsync(to, receivedMessages.Add);
 
