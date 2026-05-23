@@ -81,6 +81,8 @@ public class RabbitMqBroker : IBroker
 
     public bool SupportsDynamicConsumers => true;
 
+    public bool SupportsRequeuing => true;
+
     public override string ToString() => Name;
 
     public async Task CreateAsync(string queueName, int partitionCount)
@@ -111,13 +113,20 @@ public class RabbitMqBroker : IBroker
 
         var consumer = await connection.ConsumerBuilder()
             .Queue(queueName)
-            .MessageHandler((ctx, message) =>
+            .MessageHandler(async (ctx, message) =>
             {
-                var msg = Encoding.UTF8.GetString(message.Body()!);
-                ctx.Accept();
-                Log($"[{handlerId}] Received {msg}");
-                handler(msg);
-                return Task.CompletedTask;
+                try
+                {
+                    var msg = Encoding.UTF8.GetString(message.Body()!);
+                    Log($"[{handlerId}] Received {msg}");
+                    handler(msg);
+                    ctx.Accept();
+                }
+                catch (Exception ex)
+                {
+                    Log($"[{handlerId}] Failed processing msg: {ex.Message}");
+                    ctx.Requeue();
+                }
             })
             .BuildAndStartAsync();
         Log($"[{handlerId}] Started handling messages");

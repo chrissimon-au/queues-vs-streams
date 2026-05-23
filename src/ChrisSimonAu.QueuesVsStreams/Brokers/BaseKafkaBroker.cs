@@ -14,6 +14,8 @@ public abstract class BaseKafkaBroker : IBroker
 
     public abstract int ExpectedWarmupTime { get; }
 
+    public bool SupportsRequeuing => false;
+
     protected string NormalizeTopicName(string topicName) => BrokerName.Normalize(TopicPrefix + "-" + topicName);
 
     public async Task SendMessageAsync(string topic, string msg)
@@ -89,6 +91,7 @@ public abstract class BaseKafkaBroker : IBroker
             GroupId = "queues-vs-streams-default",
             AutoOffsetReset = AutoOffsetReset.Earliest,
             BrokerAddressFamily = BrokerAddressFamily.V4,
+            EnableAutoOffsetStore = false,
         };
 
         using var consumer = new ConsumerBuilder<string, string>(config).Build();
@@ -103,10 +106,22 @@ public abstract class BaseKafkaBroker : IBroker
                 while (true)
                 {
                     var cr = consumer.Consume(cancellationToken);
+                    var fullId = id + "-" + cr.Partition.Value;
+                    try
+                    {
+                        var msg = cr.Message.Value;
+                        Log($"[{fullId}] Received {msg} ({consumer.Position(new TopicPartition(NormalizeTopicName(topic), cr.Partition)).Value})");
+                        handler(msg);
+                        consumer.StoreOffset(cr);
+                        Log($"[{fullId}] ({consumer.Position(new TopicPartition(NormalizeTopicName(topic), cr.Partition)).Value})");
 
-                    var msg = cr.Message.Value;
-                    Log($"[{id}]-[{cr.Partition.Value}] Received {msg}");
-                    handler(msg);
+                    }
+                    catch (Exception ex)
+                    {
+                        Log($"[{fullId}] Failed processing msg: {ex.Message}");
+                        Log($"[{fullId}] ({consumer.Position(new TopicPartition(NormalizeTopicName(topic), cr.Partition)).Value})");
+                        consumer.Seek(cr.TopicPartitionOffset);
+                    }
                 }
             }
             catch (OperationCanceledException)
