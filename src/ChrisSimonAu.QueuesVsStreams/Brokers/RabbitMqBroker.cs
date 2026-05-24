@@ -125,6 +125,7 @@ public class RabbitMqBroker : IBroker
                 catch (Exception ex)
                 {
                     Log($"[{handlerId}] Failed processing msg: {ex.Message}");
+                    await Task.Delay(100);
                     ctx.Requeue();
                 }
             })

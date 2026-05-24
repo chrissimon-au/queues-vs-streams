@@ -1,16 +1,14 @@
 namespace ChrisSimonAu.QueuesVsStreams;
 
-using System.Diagnostics.CodeAnalysis;
-using System.Runtime.InteropServices;
 using ChrisSimonAu.QueuesVsStreams.Brokers;
 
 public class FailedMessageHandling
 {
     [Theory]
     [ClassData(typeof(BrokerList))]
-    public async Task FailedMessageIsRequeued(IBroker broker)
+    public async Task PoisonMessageIsRequeuedAndSkipped(IBroker broker)
     {
-        var to = $"consumer-scale-out-past-partition-count";
+        var to = $"poison-message-requeued-skipped";
         var msgToSend = Guid.NewGuid().ToString();
 
         var completed = new TaskCompletionSource();
@@ -30,7 +28,6 @@ public class FailedMessageHandling
             }
         }
 
-        // 2 consumers, 1 partition
         await broker.CreateAsync(to, 1);
         await broker.StartHandlingMessagesAsync(to, handler);
 
@@ -44,7 +41,44 @@ public class FailedMessageHandling
         }
         else
         {
+            // Poising message isn't skipped, but blocks processing so we timeout
             await Assert.ThrowsAsync<TaskCanceledException>(async () => await completed.Task);
         }
+    }
+
+    [Theory]
+    [ClassData(typeof(BrokerList))]
+    public async Task MessageTemporaryFailureIsRetried(IBroker broker)
+    {
+        var to = $"message-failure-retried";
+        var msgToSend = Guid.NewGuid().ToString();
+
+        var completed = new TaskCompletionSource();
+        var messageFailed = false;
+
+        _ = Task.Delay(5000, TestContext.Current.CancellationToken)
+            .ContinueWith(async _ => completed.SetCanceled());
+
+        void handler(string msg)
+        {
+            if (!messageFailed && msg.Contains("error"))
+            {
+                messageFailed = true;
+                throw new Exception("Error message received");
+            }
+            if (msg.Contains("final"))
+            {
+                completed.SetResult();
+            }
+        }
+
+        await broker.CreateAsync(to, 1);
+        await broker.StartHandlingMessagesAsync(to, handler);
+
+        await broker.SendMessageAsync(to, $"1: {Guid.NewGuid()}");
+        await broker.SendMessageAsync(to, $"2: error {Guid.NewGuid()}");
+        await broker.SendMessageAsync(to, $"3: final {Guid.NewGuid()}");
+
+        await completed.Task;
     }
 }
