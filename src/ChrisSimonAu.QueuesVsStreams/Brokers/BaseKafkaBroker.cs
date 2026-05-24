@@ -6,6 +6,8 @@ using Confluent.Kafka.Admin;
 public abstract class BaseKafkaBroker : IBroker
 {
     private static readonly string KAFKA_BOOTSTRAP_SERVERS = $"localhost:{Environment.GetEnvironmentVariable("KAFKA_PORT")}";
+
+    protected const string DEFAULT_GROUP_ID = "queues-vs-streams-default-group";
     protected int _partitionCount = 1;
 
     protected abstract string TopicPrefix { get; }
@@ -32,10 +34,10 @@ public abstract class BaseKafkaBroker : IBroker
 
     protected abstract string SetupConsumer(IConsumer<string, string> consumer, string topic);
 
-    public async Task<string?> WaitForFirstMessageAsync(string topic, int timeoutMs)
+    private async Task<string?> WaitForFirstMessageForGroupAsync(string groupId, string topic, int timeoutMs)
     {
         var receivedMessage = new TaskCompletionSource<string>();
-        var msgHandler = await StartHandlingMessagesAsync(topic, receivedMessage.SetResult);
+        var msgHandler = await StartHandlingMessagesForGroupAsync(groupId, topic, receivedMessage.SetResult);
         _ = Task.Delay(timeoutMs).ContinueWith(_ => receivedMessage.SetCanceled());
         try
         {
@@ -49,6 +51,11 @@ public abstract class BaseKafkaBroker : IBroker
         {
             await msgHandler.Stop();
         }
+    }
+
+    public async Task<string?> WaitForFirstMessageAsync(string topic, int timeoutMs)
+    {
+        return await WaitForFirstMessageForGroupAsync(DEFAULT_GROUP_ID, topic, timeoutMs);
     }
 
     private bool UsingDlQs = false;
@@ -91,13 +98,13 @@ public abstract class BaseKafkaBroker : IBroker
         }
     }
 
-    private async Task DoMessageHandlerLoop(string topic, Action<string> handler, TaskCompletionSource pollingStopped, CancellationToken cancellationToken)
+    private async Task DoMessageHandlerLoop(string groupId, string topic, Action<string> handler, TaskCompletionSource pollingStopped, CancellationToken cancellationToken)
     {
 
         var config = new ConsumerConfig
         {
             BootstrapServers = KAFKA_BOOTSTRAP_SERVERS,
-            GroupId = "queues-vs-streams-default",
+            GroupId = groupId,
             AutoOffsetReset = AutoOffsetReset.Earliest,
             BrokerAddressFamily = BrokerAddressFamily.V4,
             EnableAutoOffsetStore = false,
@@ -161,9 +168,14 @@ public abstract class BaseKafkaBroker : IBroker
 
     public async Task<IMessageHandler> StartHandlingMessagesAsync(string topic, Action<string> handler)
     {
+        return await StartHandlingMessagesForGroupAsync(DEFAULT_GROUP_ID, topic, handler);
+    }
+
+    public async Task<IMessageHandler> StartHandlingMessagesForGroupAsync(string groupId, string topic, Action<string> handler)
+    {
         var cts = new CancellationTokenSource();
         var pollingStopped = new TaskCompletionSource();
-        var _ = Task.Run(() => DoMessageHandlerLoop(topic, handler, pollingStopped, cts.Token));
+        var _ = Task.Run(() => DoMessageHandlerLoop(groupId, topic, handler, pollingStopped, cts.Token));
         await Task.Delay(ExpectedWarmupTime, TestContext.Current.CancellationToken);
         return new KafkaHandler(pollingStopped, cts);
     }
@@ -186,7 +198,7 @@ public abstract class BaseKafkaBroker : IBroker
         {
             var waitingOnSubscriptions =
                 subscriptions
-                    .Select(s => broker.WaitForFirstMessageAsync(s, timeoutMs));
+                    .Select(s => broker.WaitForFirstMessageForGroupAsync(name, s, timeoutMs));
             return await await Task.WhenAny(waitingOnSubscriptions);
         }
     }
