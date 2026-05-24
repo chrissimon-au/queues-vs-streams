@@ -1,6 +1,7 @@
 namespace ChrisSimonAu.QueuesVsStreams;
 
 using ChrisSimonAu.QueuesVsStreams.Brokers;
+using Confluent.Kafka;
 
 public class FailedMessageHandling
 {
@@ -80,5 +81,27 @@ public class FailedMessageHandling
         await broker.SendMessageAsync(to, $"3: final {Guid.NewGuid()}");
 
         await completed.Task;
+    }
+
+    [Theory]
+    [ClassData(typeof(BrokerList))]
+    public async Task RepeatedFailuresGoToDeadLetterQueue(IBroker broker)
+    {
+        var to = $"repeat-failures-dead-letter";
+        var msgToSend = Guid.NewGuid().ToString();
+
+        await broker.CreateAsync(to, 1, true);
+
+        var dlqName = broker.DlqName(to);
+
+        await broker.StartHandlingMessagesAsync(to, (msg) => throw new Exception($"Failing to handle {msg}"));
+
+        var msg = Guid.NewGuid().ToString();
+
+        await broker.SendMessageAsync(to, msg);
+
+        var msgInDlq = await broker.WaitForFirstMessageAsync(dlqName, 15000);
+
+        Assert.Equal(msgInDlq, msg);
     }
 }

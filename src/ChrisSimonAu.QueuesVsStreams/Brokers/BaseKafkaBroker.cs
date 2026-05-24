@@ -51,7 +51,9 @@ public abstract class BaseKafkaBroker : IBroker
         }
     }
 
-    public async Task CreateAsync(string topic, int partitionCount)
+    private bool UsingDlQs = false;
+
+    public async Task CreateAsync(string topic, int partitionCount, bool withDlq)
     {
         var config = new AdminClientConfig()
         {
@@ -67,6 +69,13 @@ public abstract class BaseKafkaBroker : IBroker
         };
         await admin.CreateTopicsAsync([topicSpecification]);
         _partitionCount = partitionCount;
+
+        if (withDlq)
+        {
+            UsingDlQs = true;
+            await CreateAsync(DlqName(topic), partitionCount, false);
+        }
+
         Log($"Created topic {topic} with partitions {partitionCount}");
     }
 
@@ -82,7 +91,7 @@ public abstract class BaseKafkaBroker : IBroker
         }
     }
 
-    private void DoMessageHandlerLoop(string topic, Action<string> handler, TaskCompletionSource pollingStopped, CancellationToken cancellationToken)
+    private async Task DoMessageHandlerLoop(string topic, Action<string> handler, TaskCompletionSource pollingStopped, CancellationToken cancellationToken)
     {
 
         var config = new ConsumerConfig
@@ -96,13 +105,15 @@ public abstract class BaseKafkaBroker : IBroker
 
         using var consumer = new ConsumerBuilder<string, string>(config).Build();
 
+        var failedOffsetCounts = new System.Collections.Concurrent.ConcurrentDictionary<long, int>();
+
         try
         {
             var id = SetupConsumer(consumer, topic);
 
             try
             {
-                Log($"[{id}] Starting Consumer loop...");
+                Log($"[{id}] Starting Consumer loop on {topic}...");
                 while (true)
                 {
                     var cr = consumer.Consume(cancellationToken);
@@ -113,14 +124,26 @@ public abstract class BaseKafkaBroker : IBroker
                         Log($"[{fullId}] Received {msg} ({consumer.Position(new TopicPartition(NormalizeTopicName(topic), cr.Partition)).Value})");
                         handler(msg);
                         consumer.StoreOffset(cr);
-                        Log($"[{fullId}] ({consumer.Position(new TopicPartition(NormalizeTopicName(topic), cr.Partition)).Value})");
-
                     }
                     catch (Exception ex)
                     {
-                        Log($"[{fullId}] Failed processing msg: {ex.Message}");
-                        Log($"[{fullId}] ({consumer.Position(new TopicPartition(NormalizeTopicName(topic), cr.Partition)).Value})");
-                        consumer.Seek(cr.TopicPartitionOffset);
+
+                        if (UsingDlQs && failedOffsetCounts.TryGetValue(cr.Offset.Value, out int c) && c > 20)
+                        {
+                            Log($"[{fullId}] Failed processing msg {c} times, forwarding to dlq: {ex.Message}");
+                            consumer.StoreOffset(cr);
+                            await SendMessageAsync(DlqName(topic), cr.Message.Value);
+                        }
+                        else
+                        {
+                            Log($"[{fullId}] Failed processing msg: {ex.Message}");
+                            if (UsingDlQs)
+                            {
+                                var newCount = failedOffsetCounts.AddOrUpdate(cr.Offset.Value, 1, (_, v) => v + 1);
+                                Log($"[{fullId}] incrementing fail counter for {cr.Offset.Value} to {newCount}");
+                            }
+                            consumer.Seek(cr.TopicPartitionOffset);
+                        }
                     }
                 }
             }
@@ -143,5 +166,10 @@ public abstract class BaseKafkaBroker : IBroker
         var _ = Task.Run(() => DoMessageHandlerLoop(topic, handler, pollingStopped, cts.Token));
         await Task.Delay(ExpectedWarmupTime, TestContext.Current.CancellationToken);
         return new KafkaHandler(pollingStopped, cts);
+    }
+
+    public string DlqName(string to)
+    {
+        return $"{to}-dlq";
     }
 }

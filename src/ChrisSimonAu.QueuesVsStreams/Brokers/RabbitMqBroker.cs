@@ -26,12 +26,30 @@ public class RabbitMqBroker : IBroker
         return await environment.CreateConnectionAsync();
     }
 
-    private async static Task<string> EnsureQueueExists(IConnection connection, string queueName)
+    private async Task<string> EnsureQueueExists(IConnection connection, string queueName, bool createDlq = false)
     {
         IManagement management = connection.Management();
-        IQueueSpecification queueSpec = management.Queue(BrokerName.Normalize(queueName)).Type(QueueType.QUORUM);
-        await queueSpec.DeclareAsync();
-        return queueSpec.QueueName;
+        var normalizedName = BrokerName.Normalize(queueName);
+
+        try
+        {
+            var q = await management.GetQueueInfoAsync(normalizedName);
+            return q.Name();
+        }
+        catch
+        {
+            IQueueSpecification queueSpec = management.Queue(normalizedName).Type(QueueType.QUORUM);
+
+            if (createDlq)
+            {
+                var dlqFullName = await EnsureQueueExists(connection, DlqName(queueName), false);
+                await management.Exchange(dlqFullName).DeclareAsync();
+                await management.Binding().SourceExchange(dlqFullName).DestinationQueue(dlqFullName).Key(dlqFullName).BindAsync();
+                queueSpec = queueSpec.DeadLetterExchange(dlqFullName).DeadLetterRoutingKey(dlqFullName);
+            }
+            await queueSpec.DeclareAsync();
+            return queueSpec.QueueName;
+        }
     }
 
     public async Task SendMessageAsync(string to, string body)
@@ -85,10 +103,10 @@ public class RabbitMqBroker : IBroker
 
     public override string ToString() => Name;
 
-    public async Task CreateAsync(string queueName, int partitionCount)
+    public async Task CreateAsync(string queueName, int _, bool withDlq)
     {
         using var connection = await Connect();
-        await EnsureQueueExists(connection, queueName);
+        await EnsureQueueExists(connection, queueName, withDlq);
         Log($"Created queue {queueName}");
     }
 
@@ -130,8 +148,12 @@ public class RabbitMqBroker : IBroker
                 }
             })
             .BuildAndStartAsync();
-        Log($"[{handlerId}] Started handling messages");
+        Log($"[{handlerId}] Started handling messages on {to}");
 
         return new RabbitMqHandler(handlerId, consumer);
     }
+
+    private const string DLQ_RAW_NAME = "dlq";
+
+    public string DlqName(string to) => $"{to}-{DLQ_RAW_NAME}";
 }

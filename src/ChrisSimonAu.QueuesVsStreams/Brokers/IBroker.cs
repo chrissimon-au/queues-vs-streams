@@ -8,16 +8,13 @@ public interface IMessageHandler
 
 public interface IBroker
 {
-    public Task SendMessageAsync(string to, string msg);
-
-    public Task<string?> WaitForFirstMessageAsync(string channel, int timeoutMs = DEFAULT_TIMEOUT_MS);
-
-    public Task CreateAsync(string to, int partitionCount);
-
-    public Task<IMessageHandler> StartHandlingMessagesAsync(string channel, Action<string> handler);
-
-    public bool SupportsDynamicConsumers { get; }
-    public bool SupportsRequeuing { get; }
+    Task SendMessageAsync(string to, string msg);
+    Task<string?> WaitForFirstMessageAsync(string channel, int timeoutMs = DEFAULT_TIMEOUT_MS);
+    Task CreateAsync(string to, int partitionCount = 1, bool withDlq = false);
+    Task<IMessageHandler> StartHandlingMessagesAsync(string channel, Action<string> handler);
+    string DlqName(string to);
+    bool SupportsDynamicConsumers { get; }
+    bool SupportsRequeuing { get; }
 }
 
 public static class BrokerName
