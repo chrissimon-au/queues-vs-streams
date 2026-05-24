@@ -5,6 +5,7 @@
         "Dlqs",
         "kcat",
         "pkgs",
+        "rabbitmqadmin",
         "rabbitmqctl",
         "xunit"
     ]

@@ -1,6 +1,10 @@
 namespace ChrisSimonAu.QueuesVsStreams.Brokers;
 
-
+public interface INode
+{
+    Task Subscribe(string topic);
+    Task<string?> WaitForFirstMessageAsync(int timeoutMs = DEFAULT_TIMEOUT_MS);
+}
 public interface IMessageHandler
 {
     public Task Stop();
@@ -8,11 +12,13 @@ public interface IMessageHandler
 
 public interface IBroker
 {
-    Task SendMessageAsync(string to, string msg);
-    Task<string?> WaitForFirstMessageAsync(string channel, int timeoutMs = DEFAULT_TIMEOUT_MS);
+    Task SendMessageAsync(string destination, string msg);
+    Task PublishMessageAsync(string topic, string msg);
+    Task<string?> WaitForFirstMessageAsync(string destination, int timeoutMs = DEFAULT_TIMEOUT_MS);
     Task CreateAsync(string to, int partitionCount = 1, bool withDlq = false);
-    Task<IMessageHandler> StartHandlingMessagesAsync(string channel, Action<string> handler);
+    Task<IMessageHandler> StartHandlingMessagesAsync(string destination, Action<string> handler);
     string DlqName(string to);
+    INode CreateNodeAsync(string name);
     bool SupportsDynamicConsumers { get; }
     bool SupportsRequeuing { get; }
 }

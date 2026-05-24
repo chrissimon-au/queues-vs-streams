@@ -5,6 +5,7 @@
   packages = [
     pkgs.git
     pkgs.kcat
+    pkgs.rabbitmqadmin-ng
   ];
 
   # https://devenv.sh/languages/
@@ -22,8 +23,13 @@
 
   scripts.data-reset.exec = ''
     echo "Deleting RabbitMq Queues..."
-    rabbitmqctl list_queues -s | awk '{ print $1 }' | xargs -L1 rabbitmqctl delete_queue
+    rabbitmqadmin queues list --non-interactive | awk '{ print $1 } ' | xargs -L1 rabbitmqadmin delete queue --name
     echo "RabbitMq Queues Deleted."
+
+    echo "Deleting RabbitMq Exchanges..."
+    rabbitmqadmin exchanges list --non-interactive | awk '{ print $1 }' | grep -v "^amq" | grep -v "^/" | xargs -L1 rabbitmqadmin delete exchange --name 
+    echo "RabbitMq Exchanges Deleted."
+
     echo "Deleting Kafka Topics..."
     kafka-topics.sh --bootstrap-server localhost:$KAFKA_PORT --list | grep -v "^__" | xargs -L1 kafka-topics.sh --bootstrap-server localhost:$KAFKA_PORT --delete --topic
     echo "Kafka Topics Deleted"

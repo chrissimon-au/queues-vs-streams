@@ -52,15 +52,27 @@ public class RabbitMqBroker : IBroker
         }
     }
 
-    public async Task SendMessageAsync(string to, string body)
+    private static async Task<string> EnsureExchangeExists(IConnection connection, string topicName, bool createDlq = false)
+    {
+        IManagement management = connection.Management();
+        var normalizedName = BrokerName.Normalize(topicName);
+
+        var exchangeSpec = management.Exchange(normalizedName);
+        await exchangeSpec.DeclareAsync();
+
+        return exchangeSpec.ExchangeName;
+
+    }
+
+    public async Task SendMessageAsync(string destination, string msg)
     {
         using var connection = await Connect();
-        var queueName = await EnsureQueueExists(connection, to);
+        var queueName = await EnsureQueueExists(connection, destination);
 
         using var publisher = await connection.PublisherBuilder().Queue(queueName).BuildAsync();
         try
         {
-            var message = new AmqpMessage(Encoding.UTF8.GetBytes(body));
+            var message = new AmqpMessage(Encoding.UTF8.GetBytes(msg));
             PublishResult pr = await publisher.PublishAsync(message);
 
             if (pr.Outcome.State != OutcomeState.Accepted)
@@ -68,7 +80,31 @@ public class RabbitMqBroker : IBroker
                 throw new Exception($"Unexpected publish outcome: {pr.Outcome.State}");
             }
 
-            Log($"Sent {body}");
+            Log($"Sent {msg}");
+        }
+        finally
+        {
+            await publisher.CloseAsync();
+        }
+    }
+
+    public async Task PublishMessageAsync(string topic, string msg)
+    {
+        using var connection = await Connect();
+        var topicName = await EnsureExchangeExists(connection, topic);
+
+        using var publisher = await connection.PublisherBuilder().Exchange(topicName).BuildAsync();
+        try
+        {
+            var message = new AmqpMessage(Encoding.UTF8.GetBytes(msg));
+            PublishResult pr = await publisher.PublishAsync(message);
+
+            if (pr.Outcome.State != OutcomeState.Accepted)
+            {
+                throw new Exception($"Unexpected publish outcome: {pr.Outcome.State}");
+            }
+
+            Log($"Published {msg}");
         }
         finally
         {
@@ -156,4 +192,27 @@ public class RabbitMqBroker : IBroker
     private const string DLQ_RAW_NAME = "dlq";
 
     public string DlqName(string to) => $"{to}-{DLQ_RAW_NAME}";
+
+    private class RabbitMqNode(RabbitMqBroker broker, string name) : INode
+    {
+        public async Task Subscribe(string topic)
+        {
+            var connection = await Connect();
+            var queueName = await broker.EnsureQueueExists(connection, name);
+            var topicName = await EnsureExchangeExists(connection, topic);
+            IManagement management = connection.Management();
+            await management.Binding().SourceExchange(topicName).DestinationQueue(queueName).BindAsync();
+            Log($"Subscribed node {name} to {topic}");
+        }
+
+        public async Task<string?> WaitForFirstMessageAsync(int timeoutMs)
+        {
+            return await broker.WaitForFirstMessageAsync(name, timeoutMs);
+        }
+    }
+
+    public INode CreateNodeAsync(string name)
+    {
+        return new RabbitMqNode(this, name);
+    }
 }

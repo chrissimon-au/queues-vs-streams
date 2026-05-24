@@ -172,4 +172,29 @@ public abstract class BaseKafkaBroker : IBroker
     {
         return $"{to}-dlq";
     }
+
+    private class KafkaNode(BaseKafkaBroker broker, string name) : INode
+    {
+        private readonly List<string> subscriptions = [];
+        public async Task Subscribe(string topic)
+        {
+            subscriptions.Add(topic);
+            Log($"Subscribed Kafka node {name} to {topic}");
+        }
+
+        public async Task<string?> WaitForFirstMessageAsync(int timeoutMs = 30000)
+        {
+            var waitingOnSubscriptions =
+                subscriptions
+                    .Select(s => broker.WaitForFirstMessageAsync(s, timeoutMs));
+            return await await Task.WhenAny(waitingOnSubscriptions);
+        }
+    }
+
+    public INode CreateNodeAsync(string name)
+    {
+        return new KafkaNode(this, name);
+    }
+
+    public Task PublishMessageAsync(string topic, string msg) => SendMessageAsync(topic, msg);
 }
