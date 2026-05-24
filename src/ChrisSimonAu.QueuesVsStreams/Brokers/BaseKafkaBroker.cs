@@ -194,12 +194,13 @@ public abstract class BaseKafkaBroker : IBroker
             Log($"Subscribed Kafka node {name} to {topic}");
         }
 
-        public async Task<string?> WaitForFirstMessageAsync(int timeoutMs = 30000)
+        public async Task<IEnumerable<string?>> WaitForFirstMessagesAsync(int numMessages, int timeoutMs = 30000)
         {
             var waitingOnSubscriptions =
                 subscriptions
                     .Select(s => broker.WaitForFirstMessageForGroupAsync(name, s, timeoutMs));
-            return await await Task.WhenAny(waitingOnSubscriptions);
+            var firstNumMessages = Task.WhenEach(waitingOnSubscriptions).Take(numMessages).ToBlockingEnumerable();
+            return await Task.WhenAll(firstNumMessages);
         }
     }
 

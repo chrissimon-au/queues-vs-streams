@@ -127,7 +127,7 @@ public class RabbitMqBroker : IBroker
         }
         finally
         {
-            await msgHandler.Stop();
+            _ = Task.Delay(50).ContinueWith(_ => msgHandler.Stop());
         }
     }
 
@@ -205,9 +205,30 @@ public class RabbitMqBroker : IBroker
             Log($"Subscribed node {name} to {topic}");
         }
 
-        public async Task<string?> WaitForFirstMessageAsync(int timeoutMs)
+        public async Task<IEnumerable<string?>> WaitForFirstMessagesAsync(int numMessages, int timeoutMs)
         {
-            return await broker.WaitForFirstMessageAsync(name, timeoutMs);
+
+            var receivedMessages = new List<string>();
+            var finished = new TaskCompletionSource();
+            _ = Task.Delay(timeoutMs).ContinueWith(_ => finished.SetCanceled());
+            var handler = await broker.StartHandlingMessagesAsync(name, msg =>
+            {
+                receivedMessages.Add(msg);
+                if (receivedMessages.Count == numMessages)
+                {
+                    finished.SetResult();
+                }
+            });
+
+            try
+            {
+                await finished.Task;
+                return receivedMessages;
+            }
+            finally
+            {
+                await handler.Stop();
+            }
         }
     }
 

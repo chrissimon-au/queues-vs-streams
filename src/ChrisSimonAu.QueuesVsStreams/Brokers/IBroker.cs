@@ -3,7 +3,7 @@ namespace ChrisSimonAu.QueuesVsStreams.Brokers;
 public interface INode
 {
     Task Subscribe(string topic);
-    Task<string?> WaitForFirstMessageAsync(int timeoutMs = DEFAULT_TIMEOUT_MS);
+    Task<IEnumerable<string?>> WaitForFirstMessagesAsync(int numMessages = 1, int timeoutMs = DEFAULT_TIMEOUT_MS);
 }
 public interface IMessageHandler
 {
