@@ -1,6 +1,6 @@
 # It's like 10,000 streams what what you need is a queue
 
-This repository supports a conference talk by [Chris Simon](https://chrissimon.au) called [It's like 10,000 streams when what you need is a queue](https://chrissimon.au/speaking/talks/10000-steams-when-what-you-need-is-a-queue/).
+This repository supports a conference talk by [Chris Simon](https://chrissimon.au) called [It's like 10,000 streams when what you need is a queue](https://chrissimon.au/speaking/talks/10000-steams-when-what-you-need-is-a-queue/?read-more=1).
 
 It consists of some integration tests in c# that demonstrate 
 
@@ -11,7 +11,7 @@ Integration test dependencies ([RabbitMq](https://www.rabbitmq.com/) & [Kafka](h
 ### Getting Started
 
 1. [Install Devenv](https://devenv.sh/getting-started/#installation)
-   1. Note: The first step is to install Nix. A recommended alternative to the Nix installation instructions from the Devenv Getting Started Guid is [Determinate Nix](https://docs.determinate.systems/determinate-nix/#getting-started)
+   1. Note: The first step is to install Nix. A recommended alternative to the Nix installation instructions from the Devenv Getting Started Guide is [Determinate Nix](https://docs.determinate.systems/determinate-nix/#getting-started)
 2. Run `devenv up`
    1. This will setup all dependencies, including starting instances of messaging systems.
    2. It will also start VsCode once services are running.  Remove the `code` process block from `devenv.nix` if you don't want this, or replace the `code . -w` command with a blocking CLI invocation of your preferred editor.
