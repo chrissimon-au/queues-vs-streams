@@ -12,3 +12,5 @@ devenv.local.yaml
 # Dotnet
 bin/
 obj/
+
+.DS_Store
