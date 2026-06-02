@@ -38,7 +38,7 @@ public abstract class BaseKafkaBroker : IBroker
     {
         var receivedMessage = new TaskCompletionSource<string>();
         var msgHandler = await StartHandlingMessagesForGroupAsync(groupId, topic, receivedMessage.SetResult);
-        _ = Task.Delay(timeoutMs).ContinueWith(_ => receivedMessage.SetCanceled());
+        receivedMessage.CancelAfter(timeoutMs);
         try
         {
             return await receivedMessage.Task;

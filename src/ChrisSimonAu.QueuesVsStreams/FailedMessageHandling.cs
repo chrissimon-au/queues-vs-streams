@@ -14,8 +14,7 @@ public class FailedMessageHandling
 
         var completed = new TaskCompletionSource();
 
-        _ = Task.Delay(5000, TestContext.Current.CancellationToken)
-            .ContinueWith(async _ => completed.SetCanceled());
+        completed.CancelAfter(5000);
 
         void handler(string msg)
         {
@@ -57,8 +56,7 @@ public class FailedMessageHandling
         var completed = new TaskCompletionSource();
         var messageFailed = false;
 
-        _ = Task.Delay(5000, TestContext.Current.CancellationToken)
-            .ContinueWith(async _ => completed.SetCanceled());
+        completed.CancelAfter(10000);
 
         void handler(string msg)
         {

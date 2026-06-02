@@ -21,8 +21,8 @@ public class ConsumerScaleOut
     {
         var receivedMessages = new List<string>();
         var completed = new TaskCompletionSource();
-        _ = Task.Delay(10000, TestContext.Current.CancellationToken).ContinueWith(async _ => completed.SetCanceled());
-
+        completed.CancelAfter(10000);
+    
         var handler = ReceiveMessageHandler(receivedMessages, expectedMessageCount, completed);
 
         return (receivedMessages, handler, completed);

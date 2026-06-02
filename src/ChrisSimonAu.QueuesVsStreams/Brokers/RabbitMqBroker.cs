@@ -116,7 +116,7 @@ public class RabbitMqBroker : IBroker
     {
         var receivedMessage = new TaskCompletionSource<string>();
         var msgHandler = await StartHandlingMessagesAsync(to, receivedMessage.SetResult);
-        _ = Task.Delay(timeoutMs).ContinueWith(_ => receivedMessage.SetCanceled());
+        receivedMessage.CancelAfter(timeoutMs);
         try
         {
             return await receivedMessage.Task;
@@ -210,7 +210,7 @@ public class RabbitMqBroker : IBroker
 
             var receivedMessages = new List<string>();
             var finished = new TaskCompletionSource();
-            _ = Task.Delay(timeoutMs).ContinueWith(_ => finished.SetCanceled());
+            finished.CancelAfter(timeoutMs);
             var handler = await broker.StartHandlingMessagesAsync(name, msg =>
             {
                 receivedMessages.Add(msg);
